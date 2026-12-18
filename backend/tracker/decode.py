@@ -85,8 +85,18 @@ def native(v: Any) -> Any:
     return v
 
 
+class Undecodable:
+    """Placeholder for values scval cannot turn into Python (e.g. maps keyed by vectors)."""
+
+    def __repr__(self) -> str:
+        return "<undecodable>"
+
+
 def _sc(v: X.SCVal) -> Any:
-    return native(scval.to_native(v))
+    try:
+        return native(scval.to_native(v))
+    except (TypeError, ValueError):
+        return Undecodable()
 
 
 def _sc_address(a: X.SCAddress) -> str:

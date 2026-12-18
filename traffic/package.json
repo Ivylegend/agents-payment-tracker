@@ -1,0 +1,26 @@
+{
+  "name": "agent-payments-traffic",
+  "version": "1.0.0",
+  "scripts": {
+    "traffic": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@stellar/mpp": "^0.7.1",
+    "@stellar/stellar-sdk": "16.4.1",
+    "@x402/core": "^2.34.0",
+    "@x402/stellar": "^2.34.0",
+    "mppx": "^0.6.31",
+    "viem": "^2.58.14"
+  },
+  "private": true,
+  "type": "module"
+}
