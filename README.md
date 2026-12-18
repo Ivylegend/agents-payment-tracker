@@ -36,8 +36,8 @@ docker compose run --rm traffic
 To skip it, use `docker compose up --build --scale traffic=0`.
 
 > Docker was not available on the machine this was built on. Every service was run and tested
-> natively (commands below). The CI workflow builds every image and smoke-tests the API and
-> dashboard containers on each push, so check its result before relying on `docker compose up`.
+> natively (commands below), and CI builds every image and smoke-tests the API and dashboard
+> containers on each push.
 
 ### Without Docker
 
