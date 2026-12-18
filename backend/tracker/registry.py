@@ -11,12 +11,14 @@ WasmResolver = Callable[[str], str | None]
 
 
 class MemoryRegistry:
-    def __init__(self, network: str, wasm_resolver: WasmResolver | None = None,
-                 extra: Iterable[RegistryHit] = ()) -> None:
+    def __init__(
+        self, network: str, wasm_resolver: WasmResolver | None = None, extra: Iterable[RegistryHit] = ()
+    ) -> None:
         self.network = network
         self._accounts: dict[str, RegistryHit] = {
             s.address: RegistryHit(s.address, s.role, s.protocol, s.label)
-            for s in SEED_ACCOUNTS if s.network == network
+            for s in SEED_ACCOUNTS
+            if s.network == network
         }
         for hit in extra:
             self._accounts[hit.address] = hit

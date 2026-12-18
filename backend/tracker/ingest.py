@@ -39,10 +39,17 @@ class StepResult:
 
 
 class Ingester:
-    def __init__(self, rpc: StellarRpc, engine: Engine, network: str, *, start_ledger: int = -17280,
-                 page_limit: int = 200,
-                 wasm_lookup: Callable[[str], str | None] | None = None,
-                 token_lookup: Callable[[str], tuple[str, int]] | None = None) -> None:
+    def __init__(
+        self,
+        rpc: StellarRpc,
+        engine: Engine,
+        network: str,
+        *,
+        start_ledger: int = -17280,
+        page_limit: int = 200,
+        wasm_lookup: Callable[[str], str | None] | None = None,
+        token_lookup: Callable[[str], tuple[str, int]] | None = None,
+    ) -> None:
         self.rpc = rpc
         self.engine = engine
         self.network = network
@@ -64,9 +71,15 @@ class Ingester:
             else:
                 wanted = self.start_ledger if self.start_ledger > 0 else latest + self.start_ledger
         if wanted < oldest:
-            log.warning("ledger %d is older than RPC retention (oldest=%d); starting at %d. "
-                        "Ledgers %d..%d are NOT indexed (use an RPC with longer retention).",
-                        wanted, oldest, oldest, wanted, oldest - 1)
+            log.warning(
+                "ledger %d is older than RPC retention (oldest=%d); starting at %d. "
+                "Ledgers %d..%d are NOT indexed (use an RPC with longer retention).",
+                wanted,
+                oldest,
+                oldest,
+                wanted,
+                oldest - 1,
+            )
             wanted = oldest
         return wanted
 
@@ -92,10 +105,7 @@ class Ingester:
         payments = self._classify_page(txs)
         full_page = len(txs) >= self.page_limit
         # A full page may stop mid-ledger, so only ledgers before the last one are complete.
-        if full_page:
-            done_through = int(txs[-1]["ledger"]) - 1
-        else:
-            done_through = latest
+        done_through = int(txs[-1]["ledger"]) - 1 if full_page else latest
 
         with session_scope(self.engine) as s:
             tokens = token_resolver(s, self.network, self.token_lookup)
@@ -128,8 +138,13 @@ class Ingester:
                 r = self.step()
                 backoff = poll_interval_s
                 if r.payments or not r.caught_up:
-                    log.info("[%s] %d txs, %d new payments, done through %d", self.network, r.txs,
-                             r.payments, r.done_through)
+                    log.info(
+                        "[%s] %d txs, %d new payments, done through %d",
+                        self.network,
+                        r.txs,
+                        r.payments,
+                        r.done_through,
+                    )
                 if r.caught_up:
                     time.sleep(poll_interval_s)
             except Exception:
@@ -142,8 +157,13 @@ class Ingester:
 
 def build_from_settings(settings: Settings) -> Ingester:
     rpc = StellarRpc(HttpTransport(settings.resolved_rpc_url(), max_retries=settings.rpc_max_retries))
-    return Ingester(rpc, get_engine(settings.database_url), settings.network,
-                    start_ledger=settings.start_ledger, page_limit=settings.page_limit)
+    return Ingester(
+        rpc,
+        get_engine(settings.database_url),
+        settings.network,
+        start_ledger=settings.start_ledger,
+        page_limit=settings.page_limit,
+    )
 
 
 def main() -> None:

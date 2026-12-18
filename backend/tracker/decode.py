@@ -59,6 +59,7 @@ class TxView:
 
 # --------------------------------------------------------------------------- helpers
 
+
 def _account_id(muxed: X.MuxedAccount) -> str:
     if muxed.ed25519 is not None:
         return str(StrKey.encode_ed25519_public_key(muxed.ed25519.uint256))
@@ -157,8 +158,17 @@ def decode_tx(record: dict[str, Any]) -> TxView:
         fee_source = _account_id(inner.source_account)
     else:  # legacy v0 envelope: no Soroban ops possible
         src = str(StrKey.encode_ed25519_public_key(env.v0.tx.source_account_ed25519.uint256))
-        return TxView(record["txHash"], int(record["ledger"]), _ts(record), record["status"] == "SUCCESS",
-                      False, src, src, env.v0.tx.memo.type.name, ())
+        return TxView(
+            record["txHash"],
+            int(record["ledger"]),
+            _ts(record),
+            record["status"] == "SUCCESS",
+            False,
+            src,
+            src,
+            env.v0.tx.memo.type.name,
+            (),
+        )
     source = _account_id(inner.source_account)
     events = _events_per_op(record, len(inner.operations))
 
@@ -168,21 +178,30 @@ def decode_tx(record: dict[str, Any]) -> TxView:
         hf = body.invoke_host_function_op
         if hf is not None and hf.host_function.invoke_contract is not None:
             ic = hf.host_function.invoke_contract
-            ops.append(OpView(
-                index=i, type=body.type.name,
-                contract_id=_sc_address(ic.contract_address),
-                function=ic.function_name.sc_symbol.decode(),
-                args=tuple(_sc(a) for a in ic.args),
-                auth=tuple(_auth_view(a) for a in hf.auth),
-                events=tuple(events[i]),
-            ))
+            ops.append(
+                OpView(
+                    index=i,
+                    type=body.type.name,
+                    contract_id=_sc_address(ic.contract_address),
+                    function=ic.function_name.sc_symbol.decode(),
+                    args=tuple(_sc(a) for a in ic.args),
+                    auth=tuple(_auth_view(a) for a in hf.auth),
+                    events=tuple(events[i]),
+                )
+            )
         else:
             ops.append(OpView(index=i, type=body.type.name, events=tuple(events[i])))
 
     return TxView(
-        hash=record["txHash"], ledger=int(record["ledger"]), created_at=_ts(record),
-        successful=record.get("status") == "SUCCESS", fee_bump=fee_bump, fee_source=fee_source,
-        source=source, memo_type=inner.memo.type.name, ops=tuple(ops),
+        hash=record["txHash"],
+        ledger=int(record["ledger"]),
+        created_at=_ts(record),
+        successful=record.get("status") == "SUCCESS",
+        fee_bump=fee_bump,
+        fee_source=fee_source,
+        source=source,
+        memo_type=inner.memo.type.name,
+        ops=tuple(ops),
     )
 
 

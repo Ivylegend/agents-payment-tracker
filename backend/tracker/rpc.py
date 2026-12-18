@@ -38,8 +38,9 @@ class StellarRpc:
     def latest_ledger(self) -> int:
         return int(self.t.call("getLatestLedger")["sequence"])
 
-    def get_transactions(self, *, start_ledger: int | None = None, cursor: str | None = None,
-                         limit: int = 200) -> dict[str, Any]:
+    def get_transactions(
+        self, *, start_ledger: int | None = None, cursor: str | None = None, limit: int = 200
+    ) -> dict[str, Any]:
         params: dict[str, Any] = {"pagination": {"limit": limit}}
         if cursor:
             params["pagination"]["cursor"] = cursor
@@ -59,8 +60,15 @@ class StellarRpc:
 
 
 class HttpTransport:
-    def __init__(self, url: str, *, max_retries: int = 6, timeout: float = 30.0,
-                 base_delay: float = 0.5, max_delay: float = 30.0) -> None:
+    def __init__(
+        self,
+        url: str,
+        *,
+        max_retries: int = 6,
+        timeout: float = 30.0,
+        base_delay: float = 0.5,
+        max_delay: float = 30.0,
+    ) -> None:
         self.url = url
         self.max_retries = max_retries
         self.base_delay = base_delay
@@ -73,11 +81,14 @@ class HttpTransport:
         while True:
             self._id += 1
             try:
-                resp = self.client.post(self.url, json={"jsonrpc": "2.0", "id": self._id, "method": method,
-                                                        "params": params or {}})
+                resp = self.client.post(
+                    self.url,
+                    json={"jsonrpc": "2.0", "id": self._id, "method": method, "params": params or {}},
+                )
                 if resp.status_code == 429 or resp.status_code >= 500:
-                    raise httpx.HTTPStatusError(f"HTTP {resp.status_code}", request=resp.request,
-                                                response=resp)
+                    raise httpx.HTTPStatusError(
+                        f"HTTP {resp.status_code}", request=resp.request, response=resp
+                    )
                 resp.raise_for_status()
                 body = resp.json()
                 if "error" in body:

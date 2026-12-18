@@ -23,18 +23,41 @@ OUT = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 
 def main() -> None:
     network, tx_hash, name = sys.argv[1:4]
-    r = httpx.post(RPC[network], json={"jsonrpc": "2.0", "id": 1, "method": "getTransaction",
-                                       "params": {"hash": tx_hash}}, timeout=30).json()["result"]
+    r = httpx.post(
+        RPC[network],
+        json={"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": {"hash": tx_hash}},
+        timeout=30,
+    ).json()["result"]
     if r.get("status") in ("SUCCESS", "FAILED"):
-        rec = {k: r[k] for k in ("status", "txHash", "ledger", "createdAt", "applicationOrder", "feeBump",
-                                 "envelopeXdr", "resultXdr", "resultMetaXdr", "events") if k in r}
+        rec = {
+            k: r[k]
+            for k in (
+                "status",
+                "txHash",
+                "ledger",
+                "createdAt",
+                "applicationOrder",
+                "feeBump",
+                "envelopeXdr",
+                "resultXdr",
+                "resultMetaXdr",
+                "events",
+            )
+            if k in r
+        }
         rec["txHash"] = tx_hash
         source = "rpc"
     else:
         h = httpx.get(f"{HORIZON[network]}/transactions/{tx_hash}", timeout=30).json()
         created = int(datetime.fromisoformat(h["created_at"].replace("Z", "+00:00")).timestamp())
-        rec = {"status": "SUCCESS" if h["successful"] else "FAILED", "txHash": tx_hash, "ledger": h["ledger"],
-               "createdAt": str(created), "envelopeXdr": h["envelope_xdr"], "resultXdr": h["result_xdr"]}
+        rec = {
+            "status": "SUCCESS" if h["successful"] else "FAILED",
+            "txHash": tx_hash,
+            "ledger": h["ledger"],
+            "createdAt": str(created),
+            "envelopeXdr": h["envelope_xdr"],
+            "resultXdr": h["result_xdr"],
+        }
         source = "horizon"
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{name}.json"

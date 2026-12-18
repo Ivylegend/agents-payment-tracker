@@ -78,15 +78,31 @@ def _sponsored_transfer(tx: TxView, op: OpView, reg: Registry) -> Payment | None
     if not (isinstance(frm, str) and isinstance(to, str) and isinstance(amount, int)) or amount <= 0:
         return None
     signed_by_payer = any(
-        a.cred_type in ADDRESS_CRED_TYPES and a.address == frm
-        and a.root_contract == op.contract_id and a.root_function == "transfer"
+        a.cred_type in ADDRESS_CRED_TYPES
+        and a.address == frm
+        and a.root_contract == op.contract_id
+        and a.root_function == "transfer"
         for a in op.auth
     )
     if not signed_by_payer or frm == tx.source:
         return None
     protocol, why = _attribute(tx, to, reg)
-    return Payment(tx.hash, op.index, 0, tx.ledger, tx.created_at, protocol, "sponsored_transfer", frm, to,
-                   op.contract_id, amount, tx.fee_source, tx.source, why)
+    return Payment(
+        tx.hash,
+        op.index,
+        0,
+        tx.ledger,
+        tx.created_at,
+        protocol,
+        "sponsored_transfer",
+        frm,
+        to,
+        op.contract_id,
+        amount,
+        tx.fee_source,
+        tx.source,
+        why,
+    )
 
 
 def _direct_transfer_to_known_merchant(tx: TxView, op: OpView, reg: Registry) -> Payment | None:
@@ -102,9 +118,22 @@ def _direct_transfer_to_known_merchant(tx: TxView, op: OpView, reg: Registry) ->
     hit = reg.lookup(to)
     if hit is None or hit.protocol == "unknown" or hit.role not in ("merchant", "mpp_server"):
         return None
-    return Payment(tx.hash, op.index, 0, tx.ledger, tx.created_at, hit.protocol, "direct_transfer", frm, to,
-                   op.contract_id, amount, tx.fee_source, tx.source,
-                   f"payer-submitted transfer to {hit.role}: {hit.label}")
+    return Payment(
+        tx.hash,
+        op.index,
+        0,
+        tx.ledger,
+        tx.created_at,
+        hit.protocol,
+        "direct_transfer",
+        frm,
+        to,
+        op.contract_id,
+        amount,
+        tx.fee_source,
+        tx.source,
+        f"payer-submitted transfer to {hit.role}: {hit.label}",
+    )
 
 
 def _channel_close(tx: TxView, op: OpView, reg: Registry) -> Payment | None:
@@ -116,8 +145,10 @@ def _channel_close(tx: TxView, op: OpView, reg: Registry) -> Payment | None:
     outgoing = [
         (e.contract_id, str(e.topics[2]), amt)
         for e in op.events
-        if _is_transfer_event(e.topics) and e.topics[1] == channel
-        and (amt := _transfer_amount(e.data)) is not None and e.contract_id is not None
+        if _is_transfer_event(e.topics)
+        and e.topics[1] == channel
+        and (amt := _transfer_amount(e.data)) is not None
+        and e.contract_id is not None
     ]
     if not outgoing:
         return None
@@ -129,9 +160,22 @@ def _channel_close(tx: TxView, op: OpView, reg: Registry) -> Payment | None:
         return None
     payer = refund[1] if refund else channel
     assert token is not None
-    return Payment(tx.hash, op.index, 0, tx.ledger, tx.created_at, "mpp", "channel_close", payer, payee,
-                   token, amount, tx.fee_source, tx.source,
-                   f"close() on one-way-channel contract {channel}")
+    return Payment(
+        tx.hash,
+        op.index,
+        0,
+        tx.ledger,
+        tx.created_at,
+        "mpp",
+        "channel_close",
+        payer,
+        payee,
+        token,
+        amount,
+        tx.fee_source,
+        tx.source,
+        f"close() on one-way-channel contract {channel}",
+    )
 
 
 def classify(tx: TxView, reg: Registry) -> list[Payment]:

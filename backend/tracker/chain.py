@@ -39,14 +39,18 @@ def contract_wasm_hash(rpc: StellarRpc, contract_id: str) -> str | None:
 def _simulate_view(rpc: StellarRpc, network: str, contract_id: str, fn: str) -> object | None:
     # Simulation does not need a funded source account; use a throwaway key.
     src = Account(Keypair.random().public_key, 0)
-    tx = (TransactionBuilder(src, PASSPHRASE[network], base_fee=100)
-          .append_invoke_contract_function_op(contract_id, fn, [])
-          .set_timeout(30).build())
+    tx = (
+        TransactionBuilder(src, PASSPHRASE[network], base_fee=100)
+        .append_invoke_contract_function_op(contract_id, fn, [])
+        .set_timeout(30)
+        .build()
+    )
     res = rpc.simulate(tx.to_xdr())
     results = res.get("results") or []
     if res.get("error") or not results:
         return None
-    return scval.to_native(X.SCVal.from_xdr(results[0]["xdr"]))
+    value: object = scval.to_native(X.SCVal.from_xdr(results[0]["xdr"]))
+    return value
 
 
 def token_meta(rpc: StellarRpc, network: str, contract_id: str) -> tuple[str, int]:
