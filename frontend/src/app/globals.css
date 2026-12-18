@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+/* Dark is the selected theme; series steps are the reference palette's dark column. */
+:root {
+  color-scheme: dark;
+  --surface-0: #101010;
+  --surface-1: #191919;
+  --surface-2: #232323;
+  --border: #2e2e2e;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --text-tertiary: #6f6f6f;
+  --series-1: #338ced; /* x402 */
+  --series-2: #e76624; /* MPP */
+  --series-neutral: #7a7a7a; /* unattributed */
+  --accent: #338ced;
+  --good: #0aac23;
+}
+
+@theme inline {
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-ink-3: var(--text-tertiary);
+  --color-accent: var(--accent);
+  --color-good: var(--good);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+body {
+  background: var(--surface-0);
+  color: var(--text-primary);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
