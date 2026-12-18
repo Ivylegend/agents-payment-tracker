@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any
 
@@ -130,8 +131,90 @@ class Ingester:
                     log.exception("failed to decode/classify tx %s", rec.get("txHash"))
         return out
 
+    # -------------------------------------------------------------- parallel backfill
+    def _process_range(self, first: int, end: int) -> int:
+        """Ingest ledgers [first, end) independently of the shared cursor. Idempotent."""
+        saved, cursor = 0, None
+        while True:
+            if cursor:
+                res = self.rpc.get_transactions(cursor=cursor, limit=self.page_limit)
+            else:
+                res = self.rpc.get_transactions(start_ledger=first, limit=self.page_limit)
+            txs: list[dict[str, Any]] = res.get("transactions") or []
+            in_range = [t for t in txs if int(t["ledger"]) < end]
+            payments = self._classify_page(in_range)
+            if payments:
+                with session_scope(self.engine) as s:
+                    saved += save_payments(
+                        s, self.network, payments, token_resolver(s, self.network, self.token_lookup)
+                    )
+            if len(in_range) < len(txs) or len(txs) < self.page_limit:
+                return saved
+            cursor = res.get("cursor")
+
+    def backfill(self, workers: int = 4, chunk: int = 1000) -> None:
+        """Catch up to the chain head with `workers` concurrent ledger ranges. The DB cursor only
+        advances over a contiguous prefix of finished chunks, so a crash never skips ledgers."""
+        start = self.resolve_start()
+        head = int(self.rpc.health()["latestLedger"])
+        if workers <= 1 or head - start < 2 * chunk:
+            return
+        ranges = [(a, min(a + chunk, head + 1)) for a in range(start, head + 1, chunk)]
+        log.info(
+            "[%s] parallel backfill %d..%d in %d chunks x %d workers",
+            self.network,
+            start,
+            head,
+            len(ranges),
+            workers,
+        )
+        finished: set[int] = set()
+        next_idx = 0
+        total = 0
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futures = {ex.submit(self._process_range, a, b): i for i, (a, b) in enumerate(ranges)}
+            try:
+                for fut in as_completed(futures):
+                    total += fut.result()
+                    finished.add(futures[fut])
+                    advanced = False
+                    while next_idx in finished:
+                        next_idx += 1
+                        advanced = True
+                    if advanced:
+                        done_through = ranges[next_idx - 1][1] - 1
+                        with session_scope(self.engine) as s:
+                            set_cursor(s, self.network, done_through, head)
+                        log.info(
+                            "[%s] backfill done through %d (%d/%d chunks, %d payments)",
+                            self.network,
+                            done_through,
+                            next_idx,
+                            len(ranges),
+                            total,
+                        )
+            except BaseException:
+                ex.shutdown(cancel_futures=True)
+                raise
+        self._rpc_cursor = None
+        self._next_ledger = None
+
     # -------------------------------------------------------------- loop
-    def run_forever(self, poll_interval_s: float = 5.0, stop: Callable[[], bool] = lambda: False) -> None:
+    def run_forever(
+        self,
+        poll_interval_s: float = 5.0,
+        stop: Callable[[], bool] = lambda: False,
+        backfill_workers: int = 1,
+        backfill_chunk: int = 1000,
+    ) -> None:
+        if backfill_workers > 1:
+            while not stop():
+                try:
+                    self.backfill(backfill_workers, backfill_chunk)
+                    break
+                except Exception:
+                    log.exception("[%s] backfill failed; resuming from cursor in 10s", self.network)
+                    time.sleep(10)
         backoff = poll_interval_s
         while not stop():
             try:
@@ -173,7 +256,11 @@ def main() -> None:
         seed_registry(s)
     ing = build_from_settings(settings)
     log.info("ingesting %s from %s", settings.network, settings.resolved_rpc_url())
-    ing.run_forever(settings.poll_interval_s)
+    ing.run_forever(
+        settings.poll_interval_s,
+        backfill_workers=settings.backfill_workers,
+        backfill_chunk=settings.backfill_chunk,
+    )
 
 
 if __name__ == "__main__":

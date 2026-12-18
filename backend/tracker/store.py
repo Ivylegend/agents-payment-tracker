@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from decimal import Decimal
 from typing import cast
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -168,6 +168,11 @@ def set_cursor(s: Session, network: str, last_ledger: int, latest_seen: int) -> 
     )
     s.execute(
         stmt.on_conflict_do_update(
-            index_elements=["network"], set_={"last_ledger": last_ledger, "latest_seen_ledger": latest_seen}
+            index_elements=["network"],
+            set_={
+                "last_ledger": func.greatest(IngestCursor.last_ledger, last_ledger),
+                "latest_seen_ledger": latest_seen,
+                "updated_at": func.now(),
+            },
         )
     )

@@ -201,3 +201,18 @@ def test_run_loop_survives_outage(engine: Any) -> None:
         mod.time.sleep = orig_sleep  # type: ignore[assignment]
     with engine.connect() as c:
         assert c.execute(text("SELECT count(*) FROM payments")).scalar_one() == 3
+
+
+def test_parallel_backfill_matches_sequential(engine: Any) -> None:
+    recs = _records()
+    ledgers = sorted(int(r["ledger"]) for r in recs)
+    chain = FakeChain(recs, oldest=ledgers[0] - 10, latest=ledgers[-1] + 5)
+    ing = _ingester(chain, engine, start=ledgers[0] - 10, limit=1)
+    span = chain.latest - (ledgers[0] - 10)
+    ing.backfill(workers=3, chunk=max(1, span // 7))
+    with engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM payments")).scalar_one() == 3
+        assert c.execute(select(IngestCursor.last_ledger)).scalar_one() == chain.latest
+    # Follow mode continues seamlessly from the backfill cursor.
+    r = ing.step()
+    assert r.caught_up and r.txs == 0

@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     page_limit: int = 200
     poll_interval_s: float = 5.0
     rpc_max_retries: int = 6
+    # Parallel catch-up when far behind the head (1 = sequential only).
+    backfill_workers: int = 4
+    backfill_chunk: int = 1000
 
     # API
     api_cors_origins: str = "*"
