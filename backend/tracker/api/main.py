@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from collections.abc import Iterator, Sequence
 from datetime import datetime
 from decimal import Decimal
@@ -9,11 +10,15 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import ColumnElement, and_, case, distinct, func, literal, select
+from sqlalchemy import ColumnElement, and_, case, distinct, func, literal, select, tuple_
 from sqlalchemy.orm import Session
 
+from tracker import chain
 from tracker.api.schemas import (
     AssetVolume,
+    IndexTxIn,
+    IndexTxItem,
+    IndexTxOut,
     NetworkParam,
     Overview,
     Page,
@@ -26,10 +31,12 @@ from tracker.api.schemas import (
     TimeBucket,
     Timeseries,
 )
-from tracker.config import get_settings
+from tracker.config import Network, get_settings
 from tracker.db import session_factory
+from tracker.index_tx import index_hashes
 from tracker.models import IngestCursor, PaymentRow, RegistryAccount
 from tracker.registry_seed import USD_STABLES
+from tracker.rpc import HttpTransport, StellarRpc
 from tracker.store import seed_registry, upsert_registry_account
 
 settings = get_settings()
@@ -62,6 +69,22 @@ def get_db() -> Iterator[Session]:
 
 
 DB = Annotated[Session, Depends(get_db)]
+
+
+def require_admin(x_admin_token: Annotated[str | None, Header()] = None) -> None:
+    expected = settings.admin_token
+    if not expected or not x_admin_token or not hmac.compare_digest(x_admin_token, expected):
+        raise HTTPException(401, "missing or wrong X-Admin-Token")
+
+
+Admin = Annotated[None, Depends(require_admin)]
+
+
+def get_rpc_factory() -> Any:
+    """Dependency returning network -> StellarRpc; overridden in tests."""
+    return lambda network: StellarRpc(HttpTransport(settings.rpc_url_for(network), max_retries=3))
+
+
 Net = Annotated[NetworkParam, Query(description="testnet or mainnet")]
 Protocols = Annotated[
     list[Literal["x402", "mpp", "unknown"]] | None,
@@ -313,7 +336,9 @@ def payments_recent(
     until: Until = None,
     payer: str | None = None,
     payee: str | None = None,
-    before_id: Annotated[int | None, Query(description="Keyset cursor")] = None,
+    before: Annotated[
+        str | None, Query(description="Keyset cursor: `next_cursor` of the previous page")
+    ] = None,
     limit: Limit = 25,
 ) -> RecentPage:
     conds = [_filters(network, protocol, since, until)]
@@ -321,8 +346,10 @@ def payments_recent(
         conds.append(P.payer == payer)
     if payee:
         conds.append(P.payee == payee)
-    if before_id:
-        conds.append(P.id < before_id)
+    if before:
+        ts, row_id = _parse_cursor(before)
+        # Rows are ordered by (created_at, id); the cursor must use the same key or pages overlap.
+        conds.append(tuple_(P.created_at, P.id) < tuple_(literal(ts), literal(row_id)))
     rows = db.scalars(select(P).where(*conds).order_by(P.created_at.desc(), P.id.desc()).limit(limit)).all()
     labels = _labels(db, network, list({r.payee for r in rows}))
     items = [
@@ -345,7 +372,16 @@ def payments_recent(
         )
         for r in rows
     ]
-    return RecentPage(items=items, next_cursor=rows[-1].id if len(rows) == limit else None)
+    last = rows[-1] if len(rows) == limit else None
+    return RecentPage(items=items, next_cursor=f"{last.created_at.isoformat()}_{last.id}" if last else None)
+
+
+def _parse_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        ts, _, row_id = cursor.rpartition("_")
+        return datetime.fromisoformat(ts), int(row_id)
+    except ValueError:
+        raise HTTPException(422, "invalid cursor") from None
 
 
 @app.get("/registry", response_model=list[RegistryOut], tags=["registry"])
@@ -359,13 +395,9 @@ def registry_list(db: DB, network: Net = "testnet") -> list[RegistryOut]:
 
 
 @app.post("/registry", response_model=RegistryResult, tags=["registry"])
-def registry_add(
-    body: RegistryIn, db: DB, x_admin_token: Annotated[str | None, Header()] = None
-) -> RegistryResult:
+def registry_add(body: RegistryIn, db: DB, _admin: Admin) -> RegistryResult:
     """Register a facilitator/merchant so its payments get a protocol label. Requires ADMIN_TOKEN.
     Existing unattributed sponsored transfers involving the address are relabeled."""
-    if not settings.admin_token or x_admin_token != settings.admin_token:
-        raise HTTPException(401, "missing or wrong X-Admin-Token")
     n = upsert_registry_account(
         db, body.network, body.address, body.role, body.protocol, body.label, body.evidence
     )
@@ -373,3 +405,25 @@ def registry_add(
     row = db.get(RegistryAccount, (body.network, body.address))
     assert row is not None
     return RegistryResult(account=RegistryOut.model_validate(row, from_attributes=True), relabeled_payments=n)
+
+
+@app.post("/index/tx", response_model=IndexTxOut, tags=["registry"])
+def index_tx(
+    body: IndexTxIn, db: DB, _admin: Admin, rpc_factory: Annotated[Any, Depends(get_rpc_factory)]
+) -> IndexTxOut:
+    """Fetch and classify these transactions now instead of waiting for the ingester to reach
+    their ledger. Idempotent. Requires ADMIN_TOKEN (it makes outgoing RPC calls)."""
+    network: Network = body.network
+    rpc: StellarRpc = rpc_factory(network)
+    results = index_hashes(
+        db,
+        rpc,
+        network,
+        body.tx_hashes,
+        wasm_lookup=lambda cid: chain.contract_wasm_hash(rpc, cid),
+        token_lookup=lambda cid: chain.token_meta(rpc, network, cid),
+    )
+    db.commit()
+    return IndexTxOut(
+        results=[IndexTxItem(tx_hash=r.tx_hash, status=r.status, payments=r.payments) for r in results]
+    )

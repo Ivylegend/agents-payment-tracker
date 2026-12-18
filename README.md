@@ -22,19 +22,22 @@ Postgres starts and migrations run first. Then the API and two ingesters start: 
 the last ~day in parallel, mainnet follows the chain head. Two one-shot jobs pull mainnet and
 testnet facilitator history from Horizon so the charts have data within a minute or two.
 
-To make **real** x402 and MPP payments on testnet and watch them appear:
+The `traffic` job also runs once on start, so testnet has fresh **real** x402 and MPP payments
+right away. It funds five testnet accounts with friendbot (an agent, an x402 merchant and
+facilitator, an MPP merchant and fee payer) and registers them with the tracker. Then it pays
+3 × x402 and 2 × MPP (sponsored pull and self-submitted push), prints each tx hash, and sends the
+hashes to `POST /index/tx` so they show up on the dashboard within seconds instead of waiting for
+the ingester. For more payments, run it again:
 
 ```bash
 docker compose run --rm traffic
 ```
 
-This funds five fresh testnet accounts with friendbot (an agent, an x402 merchant and facilitator,
-an MPP merchant and fee payer). It registers them with the tracker, then pays 3 × x402 and 2 × MPP
-(sponsored pull and self-submitted push). It prints each tx hash.
+To skip it, use `docker compose up --build --scale traffic=0`.
 
 > Docker was not available on the machine this was built on. Every service was run and tested
-> natively (commands below), and the compose file was checked by parsing it, but
-> `docker compose up` itself has not been run yet. The native steps are the verified path.
+> natively (commands below). The CI workflow builds every image and smoke-tests the API and
+> dashboard containers on each push, so check its result before relying on `docker compose up`.
 
 ### Without Docker
 
@@ -69,7 +72,8 @@ Horizon /accounts/{facilitator}/transactions ──► horizon_backfill ──�
 - **API** ([backend/tracker/api/main.py](backend/tracker/api/main.py)): `/stats/overview`,
   `/stats/timeseries?interval=hour|day`, `/merchants/top`, `/payers/top`, `/assets/breakdown`,
   `/payments/recent` (keyset pagination). Every endpoint filters by `network`, `protocol`, `since`
-  and `until`. `GET/POST /registry` reads and writes the attribution registry (POST needs `X-Admin-Token`).
+  and `until`. `GET/POST /registry` reads and writes the attribution registry, and `POST /index/tx`
+  indexes given tx hashes immediately. Both POSTs need `X-Admin-Token`.
 - **Dashboard** ([frontend/src/components](frontend/src/components)): headline stats, payments and
   USD volume over time (stacked by protocol), top merchants and top agents, asset breakdown, and a
   live recent-payments table with stellar.expert links. It has a testnet/mainnet toggle, time
@@ -97,8 +101,15 @@ extended at runtime with `POST /registry`, which also relabels payments already 
 
 **Finished and running:** testnet and mainnet ingestion, the classifier, schema and migrations,
 every API endpoint, the dashboard, the sample-traffic generator (real testnet x402 + MPP
-payments), and tests: 14 classifier tests on recorded real-transaction fixtures and 7
-ingestion/RPC integration tests against Postgres.
+payments), and 26 tests:
+- 14 classifier tests on recorded real-transaction fixtures
+- 7 ingestion/RPC integration tests against Postgres
+- 5 API tests that load real transactions through `POST /index/tx` and check every endpoint,
+  including pagination and relabeling
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, type checks, a
+migration/model drift check, the tests, the frontend build, and a Docker Compose build and smoke
+test.
 
 **Limits (not mocked, just not done):**
 - **History.** Public RPC keeps about 7 days. Older data comes only from the Horizon backfill of
@@ -142,6 +153,8 @@ Every variable has a working default.
 | `BACKFILL_MAX_PAGES` | `30` | Horizon pages (200 txs) per known facilitator account |
 | `TRAFFIC_X402` / `TRAFFIC_MPP` | `3` / `2` | payments per sample-traffic run |
 
+The API also reads `TESTNET_RPC_URL` / `MAINNET_RPC_URL` for `POST /index/tx`.
+
 Backend-level variables (used directly when running natively): `DATABASE_URL`, `NETWORK`,
 `RPC_URL`, `START_LEDGER`, `PAGE_LIMIT`, `POLL_INTERVAL_S`, `RPC_MAX_RETRIES`, `BACKFILL_WORKERS`,
 `BACKFILL_CHUNK`, `API_CORS_ORIGINS`. See [backend/tracker/config.py](backend/tracker/config.py).
@@ -156,7 +169,7 @@ cd ../frontend && npm run lint && npx tsc --noEmit
 cd ../traffic && npm run typecheck
 ```
 
-Without `TEST_DATABASE_URL`, the ingestion integration tests are skipped and the classifier tests
+Without `TEST_DATABASE_URL`, the ingestion and API tests are skipped and the classifier tests
 still run. To record a new fixture: `uv run python scripts/fetch_fixture.py testnet <tx_hash> <name>`.
 
 Docs: [docs/PAYMENT_FORMAT.md](docs/PAYMENT_FORMAT.md) (research, on-chain format, evidence) and

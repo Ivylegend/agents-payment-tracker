@@ -1,6 +1,7 @@
 # One command:  docker compose up --build
 # Dashboard: http://localhost:3000   API + OpenAPI docs: http://localhost:8000/docs
-# Sample traffic (real testnet x402 + MPP payments):  docker compose run --rm traffic
+# On start, `traffic` makes a few real testnet x402 + MPP payments once so the dashboard is not empty.
+# More:  docker compose run --rm traffic      Skip it:  docker compose up --build --scale traffic=0
 
 x-backend: &backend
   build: ./backend
@@ -37,6 +38,10 @@ services:
   api:
     <<: *backend
     ports: ["8000:8000"]
+    environment:
+      <<: *backend-env
+      TESTNET_RPC_URL: ${TESTNET_RPC_URL:-https://soroban-testnet.stellar.org}
+      MAINNET_RPC_URL: ${MAINNET_RPC_URL:-https://mainnet.sorobanrpc.com}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -83,9 +88,10 @@ services:
     ports: ["3000:3000"]
     depends_on: [api]
 
+  # One-shot: real testnet payments, then POST /index/tx so they show up immediately.
   traffic:
     build: ./traffic
-    profiles: ["traffic"]
+    restart: "no"
     environment:
       TRACKER_API: http://api:8000
       ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}

@@ -67,7 +67,7 @@ export interface Payment {
 
 export interface RecentPage {
   items: Payment[];
-  next_cursor: number | null;
+  next_cursor: string | null;
 }
 
 export interface Filters {

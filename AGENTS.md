@@ -14,8 +14,8 @@ Notes for coding agents (and humans) working in this repo.
 One command:
 
 ```bash
-docker compose up --build            # dashboard :3000, API :8000/docs
-docker compose run --rm traffic      # make real testnet x402/MPP payments
+docker compose up --build            # dashboard :3000, API :8000/docs; runs sample traffic once
+docker compose run --rm traffic      # make more real testnet x402/MPP payments
 ```
 
 Natively (Postgres 16 running, `DATABASE_URL` exported):
@@ -31,6 +31,8 @@ cd ../traffic && npm ci && ADMIN_TOKEN=dev-admin-token npm run traffic -- --x402
 ```
 
 ## Check before committing
+
+CI (`.github/workflows/ci.yml`) runs all of this plus `alembic check` and a Docker Compose smoke test.
 
 ```bash
 cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy tracker

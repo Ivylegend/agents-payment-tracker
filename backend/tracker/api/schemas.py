@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 NetworkParam = Literal["testnet", "mainnet"]
 
@@ -79,7 +79,7 @@ class PaymentOut(BaseModel):
 
 class RecentPage(BaseModel):
     items: list[PaymentOut]
-    next_cursor: int | None = Field(description="Pass as `before_id` to get the next (older) page")
+    next_cursor: str | None = Field(description="Pass as `before` to get the next (older) page")
 
 
 class RegistryIn(BaseModel):
@@ -104,3 +104,26 @@ class RegistryOut(BaseModel):
 class RegistryResult(BaseModel):
     account: RegistryOut
     relabeled_payments: int
+
+
+class IndexTxIn(BaseModel):
+    network: NetworkParam
+    tx_hashes: list[str] = Field(min_length=1, max_length=50)
+
+    @field_validator("tx_hashes")
+    @classmethod
+    def _hex64(cls, v: list[str]) -> list[str]:
+        for h in v:
+            if len(h) != 64 or any(c not in "0123456789abcdefABCDEF" for c in h):
+                raise ValueError(f"not a 64-char hex tx hash: {h[:80]}")
+        return v
+
+
+class IndexTxItem(BaseModel):
+    tx_hash: str
+    status: Literal["indexed", "already_indexed", "not_a_payment", "failed_tx", "not_found"]
+    payments: int
+
+
+class IndexTxOut(BaseModel):
+    results: list[IndexTxItem]

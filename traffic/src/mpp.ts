@@ -9,7 +9,19 @@ import { XLM_SAC_TESTNET } from "./x402.js";
 
 type Mode = "sponsored" | "push";
 
-export async function runMpp(acc: Accounts, count: number, mode: Mode, log: (m: string) => void): Promise<number> {
+/** MPP receipts are base64url JSON; for Stellar `reference` is the settlement tx hash. */
+function receiptTxHash(header: string | null): string | undefined {
+  if (!header) return undefined;
+  try {
+    const r = JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as { reference?: unknown };
+    return typeof r.reference === "string" && /^[0-9a-f]{64}$/i.test(r.reference) ? r.reference : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns the tx hashes of the payments made. */
+export async function runMpp(acc: Accounts, count: number, mode: Mode, log: (m: string) => void): Promise<string[]> {
   const server = ServerMppx.create({
     secretKey: Buffer.from(acc.mppMerchant.rawSecretKey()).toString("hex"),
     realm: "agent-payments-tracker-sample",
@@ -33,17 +45,18 @@ export async function runMpp(acc: Accounts, count: number, mode: Mode, log: (m: 
     polyfill: false,
     methods: [clientStellar.charge({ keypair: acc.agent, mode: mode === "push" ? "push" : "pull" })],
   });
-  let ok = 0;
+  const hashes: string[] = [];
   try {
     for (let i = 0; i < count; i++) {
       const res = await client.fetch(`${url}/paid`);
       const receipt = res.headers.get("payment-receipt");
       if (res.status !== 200) throw new Error(`MPP ${mode} failed: ${res.status} ${await res.text()}`);
-      ok++;
-      log(`mpp ${mode} #${i + 1}: 0.05 XLM agent → mpp merchant (receipt ${receipt ? "yes" : "no"})`);
+      const hash = receiptTxHash(receipt);
+      if (hash) hashes.push(hash);
+      log(`mpp ${mode} #${i + 1}: 0.05 XLM agent → mpp merchant, tx ${hash ?? "(no receipt hash)"}`);
     }
   } finally {
     http.close();
   }
-  return ok;
+  return hashes;
 }

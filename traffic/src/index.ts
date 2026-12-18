@@ -33,6 +33,26 @@ async function register(api: string, token: string | undefined, acc: Accounts): 
   }
 }
 
+/** Ask the tracker to index these txs now, instead of waiting for the ingester to reach them. */
+async function indexNow(api: string, token: string | undefined, hashes: string[]): Promise<void> {
+  if (!token || hashes.length === 0) return;
+  // The RPC can take a few seconds to serve a just-closed ledger; retry not_found briefly.
+  let pending = hashes;
+  for (let attempt = 1; attempt <= 5 && pending.length; attempt++) {
+    const res = await fetch(`${api}/index/tx`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-token": token },
+      body: JSON.stringify({ network: "testnet", tx_hashes: pending }),
+    });
+    if (!res.ok) throw new Error(`index/tx: ${res.status} ${await res.text()}`);
+    const { results } = (await res.json()) as { results: { tx_hash: string; status: string; payments: number }[] };
+    for (const r of results) if (r.status !== "not_found") log(`indexed ${r.tx_hash.slice(0, 12)}… ${r.status}`);
+    pending = results.filter((r) => r.status === "not_found").map((r) => r.tx_hash);
+    if (pending.length) await new Promise((ok) => setTimeout(ok, 3000));
+  }
+  if (pending.length) log(`${pending.length} tx(s) not visible on RPC yet; the ingester will pick them up`);
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -48,7 +68,8 @@ async function main(): Promise<void> {
   const x402Hashes = await runX402(acc, Number(values.x402), log);
   const sponsored = await runMpp(acc, Number(values.mpp), "sponsored", log);
   const push = await runMpp(acc, Number(values.mpp), "push", log);
-  log(`done: ${x402Hashes.length} x402, ${sponsored} MPP sponsored, ${push} MPP push payments`);
+  log(`done: ${x402Hashes.length} x402, ${sponsored.length} MPP sponsored, ${push.length} MPP push payments`);
+  await indexNow(values.api!, process.env.ADMIN_TOKEN, [...x402Hashes, ...sponsored, ...push]);
   log(`explorer: https://stellar.expert/explorer/testnet/account/${acc.agent.publicKey()}`);
 }
 

@@ -35,9 +35,16 @@ class Settings(BaseSettings):
     # API
     api_cors_origins: str = "*"
     admin_token: str | None = None
+    # Used by the API for POST /index/tx (the ingester uses RPC_URL).
+    testnet_rpc_url: str | None = None
+    mainnet_rpc_url: str | None = None
 
     def resolved_rpc_url(self) -> str:
         return self.rpc_url or DEFAULT_RPC[self.network]
+
+    def rpc_url_for(self, network: Network) -> str:
+        per_network = self.testnet_rpc_url if network == "testnet" else self.mainnet_rpc_url
+        return per_network or DEFAULT_RPC[network]
 
 
 @lru_cache
