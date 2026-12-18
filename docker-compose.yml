@@ -1,0 +1,101 @@
+# One command:  docker compose up --build
+# Dashboard: http://localhost:3000   API + OpenAPI docs: http://localhost:8000/docs
+# Sample traffic (real testnet x402 + MPP payments):  docker compose run --rm traffic
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  environment: &backend-env
+    DATABASE_URL: postgresql+psycopg://tracker:tracker@db:5432/tracker
+    ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tracker
+      POSTGRES_PASSWORD: tracker
+      POSTGRES_DB: tracker
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracker"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://tracker:tracker@db:5432/tracker
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
+
+  # Follows the testnet chain head; first catches up START_LEDGER back (-17280 ≈ 1 day) in parallel.
+  ingest-testnet:
+    <<: *backend
+    command: ["python", "-m", "tracker.ingest"]
+    environment:
+      <<: *backend-env
+      NETWORK: testnet
+      RPC_URL: ${TESTNET_RPC_URL:-https://soroban-testnet.stellar.org}
+      START_LEDGER: ${TESTNET_START_LEDGER:--17280}
+      BACKFILL_WORKERS: ${TESTNET_BACKFILL_WORKERS:-4}
+
+  # Mainnet has hundreds of txs per ledger; full scans hit public RPC rate limits, so we follow the
+  # head and get history from facilitator accounts via Horizon (backfill-* below).
+  ingest-mainnet:
+    <<: *backend
+    command: ["python", "-m", "tracker.ingest"]
+    environment:
+      <<: *backend-env
+      NETWORK: mainnet
+      RPC_URL: ${MAINNET_RPC_URL:-https://mainnet.sorobanrpc.com}
+      START_LEDGER: ${MAINNET_START_LEDGER:--720}
+      BACKFILL_WORKERS: ${MAINNET_BACKFILL_WORKERS:-1}
+
+  # One-shot: full history of known facilitators/routers from Horizon (no 7-day RPC limit).
+  backfill-mainnet:
+    <<: *backend
+    restart: "no"
+    command: ["python", "-m", "tracker.horizon_backfill", "--network", "mainnet", "--max-pages", "${BACKFILL_MAX_PAGES:-30}"]
+  backfill-testnet:
+    <<: *backend
+    restart: "no"
+    command: ["python", "-m", "tracker.horizon_backfill", "--network", "testnet", "--max-pages", "${BACKFILL_MAX_PAGES:-30}"]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+  traffic:
+    build: ./traffic
+    profiles: ["traffic"]
+    environment:
+      TRACKER_API: http://api:8000
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
+      TRAFFIC_KEYFILE: /app/keys/testnet.json
+    volumes: [trafficKeys:/app/keys]
+    command: ["--x402", "${TRAFFIC_X402:-3}", "--mpp", "${TRAFFIC_MPP:-2}"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  trafficKeys:

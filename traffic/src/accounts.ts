@@ -10,7 +10,8 @@ export type Role = (typeof ROLES)[number];
 export type Accounts = Record<Role, Keypair>;
 
 const HORIZON = "https://horizon-testnet.stellar.org";
-const KEYFILE = join(dirname(fileURLToPath(import.meta.url)), "..", ".keys.testnet.json");
+// TRAFFIC_KEYFILE lets Docker keep the keys on a volume between runs.
+const KEYFILE = process.env.TRAFFIC_KEYFILE ?? join(dirname(fileURLToPath(import.meta.url)), "..", ".keys.testnet.json");
 
 async function isFunded(pub: string): Promise<boolean> {
   try {
