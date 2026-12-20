@@ -7,9 +7,13 @@ agent settles on-chain, indexed straight from the ledger, on testnet and mainnet
 working), facilitator and wallet teams (see adoption), and the Stellar ecosystem (one honest number
 for "how much agent commerce is actually happening").
 
-![dashboard](docs/dashboard.jpg)
+![Dashboard: mainnet x402 payments over the last 30 days](docs/dashboard.png)
 
 ## Live demo
+
+![Demo: testnet and mainnet views, chart tooltips, leaderboards, live payments and the Unattributed filter](docs/demo.gif)
+
+([MP4 version](docs/demo.mp4))
 
 - **Dashboard:** https://agents-payment-tracker.vercel.app
 - **API + OpenAPI docs:** http://agent-payments-tracker-backend-zeukhn-720bd3-189-105-50-11.sslip.io/docs (plain HTTP on a free sslip.io domain; the dashboard reaches it server-side)
