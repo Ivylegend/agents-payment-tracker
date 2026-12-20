@@ -138,15 +138,23 @@ test.
 
 ## Example transactions
 
-| Kind | Network | Tx hash |
-|---|---|---|
-| x402, fee-bumped by facilitator (0.01 USDC to the stellar.org demo) | testnet | [`4b3e28b8…10c4`](https://stellar.expert/explorer/testnet/tx/4b3e28b880452b10ec5336d87367999b68a2006763b0639c821ded7ed55d10c4) |
-| x402, ADDRESS_V2 credentials | testnet | [`372ccb84…0c53`](https://stellar.expert/explorer/testnet/tx/372ccb8417f87df38d8ae29a92abe1f83043618fcd79976877620b5290e60c53) |
-| x402, mainnet facilitator | mainnet | [`69b3856f…43c5a`](https://stellar.expert/explorer/public/tx/69b3856f03475661ee9c2de12fb089fb2f3a1d96eed374aedf4b562f04843c5a) |
-| x402, made by our traffic script | testnet | [`2ebef0af…e400`](https://stellar.expert/explorer/testnet/tx/2ebef0af6906f8509db87b26688dea94732ad5d5770865ca32e6da4ccda5e400) |
-| MPP charge, sponsored pull | testnet | [`93dbce92…01d4`](https://stellar.expert/explorer/testnet/tx/93dbce920690f6b6873f67ac7431de26ac12cd6bbe13424da41ec82866b901d4) |
-| MPP charge, push | testnet | [`ebc7f200…0bde`](https://stellar.expert/explorer/testnet/tx/ebc7f200949ebc009875341459b82efcb53bba2d14f2342dd114e967ad8c0bde) |
-| MPP channel close | testnet | [`85aa1dfb…d210`](https://stellar.expert/explorer/testnet/tx/85aa1dfb3f6f47ae0143fa8784bd90d9075edb7e48f0f4103a7caf0dfddbd210) |
+The "Made by" column says who sent each transaction:
+- **this project:** payments our sample-traffic generator made with accounts we created (locally,
+  or on the live server). They prove the generator works end to end.
+- **third party, observed:** real payments by other people's agents and facilitators that the tracker
+  detected on-chain. We cite them as detection examples; we did not make them.
+
+| Kind | Network | Made by | Tx hash |
+|---|---|---|---|
+| x402, made by the live deployment's sample traffic | testnet | **this project** (server's own accounts) | [`b993c848…8fcb`](https://stellar.expert/explorer/testnet/tx/b993c848875308e51ec0373c59ab41610577cc65c5d0830a9d65737274608fcb) |
+| MPP charge, sponsored pull, made by the live deployment | testnet | **this project** (server's own accounts) | [`87676d27…d25d`](https://stellar.expert/explorer/testnet/tx/87676d27b06fb2347fe8f76245864a4cc9ece254c0a7941623cf0cfde26bd25d) |
+| x402, made by the traffic script | testnet | **this project** | [`2ebef0af…e400`](https://stellar.expert/explorer/testnet/tx/2ebef0af6906f8509db87b26688dea94732ad5d5770865ca32e6da4ccda5e400) |
+| MPP charge, sponsored pull | testnet | **this project** | [`93dbce92…01d4`](https://stellar.expert/explorer/testnet/tx/93dbce920690f6b6873f67ac7431de26ac12cd6bbe13424da41ec82866b901d4) |
+| MPP charge, push (agent self-submits) | testnet | **this project** | [`ebc7f200…0bde`](https://stellar.expert/explorer/testnet/tx/ebc7f200949ebc009875341459b82efcb53bba2d14f2342dd114e967ad8c0bde) |
+| x402, fee-bumped by facilitator (0.01 USDC to the stellar.org demo) | testnet | third party, observed | [`4b3e28b8…10c4`](https://stellar.expert/explorer/testnet/tx/4b3e28b880452b10ec5336d87367999b68a2006763b0639c821ded7ed55d10c4) |
+| x402, ADDRESS_V2 credentials | testnet | third party, observed | [`372ccb84…0c53`](https://stellar.expert/explorer/testnet/tx/372ccb8417f87df38d8ae29a92abe1f83043618fcd79976877620b5290e60c53) |
+| x402, mainnet facilitator | mainnet | third party, observed | [`69b3856f…3c5a`](https://stellar.expert/explorer/public/tx/69b3856f03475661ee9c2de12fb089fb2f3a1d96eed374aedf4b562f04843c5a) |
+| MPP channel close | testnet | third party, observed | [`85aa1dfb…d210`](https://stellar.expert/explorer/testnet/tx/85aa1dfb3f6f47ae0143fa8784bd90d9075edb7e48f0f4103a7caf0dfddbd210) |
 
 Testnet is reset periodically, so old testnet hashes may disappear from explorers. The raw
 transactions are kept as fixtures in [backend/tests/fixtures](backend/tests/fixtures).
@@ -196,6 +204,10 @@ still run. To record a new fixture: `uv run python scripts/fetch_fixture.py test
 
 Docs: [docs/PAYMENT_FORMAT.md](docs/PAYMENT_FORMAT.md) (research, on-chain format, evidence) and
 [docs/PLAN.md](docs/PLAN.md) (architecture and schedule).
+
+## License
+
+[MIT](LICENSE)
 
 ## Stack choices
 
