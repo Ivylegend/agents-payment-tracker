@@ -9,6 +9,15 @@ for "how much agent commerce is actually happening").
 
 ![dashboard](docs/dashboard.jpg)
 
+## Live demo
+
+- **Dashboard:** https://agents-payment-tracker.vercel.app
+- **API + OpenAPI docs:** http://agent-payments-tracker-backend-zeukhn-720bd3-189-105-50-11.sslip.io/docs (plain HTTP on a free sslip.io domain; the dashboard reaches it server-side)
+
+The backend (Postgres, API, both ingesters) runs from [docker-compose.prod.yml](docker-compose.prod.yml)
+on a Dokploy server and redeploys on every push to `main`. The dashboard is the `frontend/` folder
+on Vercel. See [Deploying](#deploying).
+
 ## Run it (one command)
 
 ```bash
@@ -122,7 +131,6 @@ test.
   attributed (see the table above).
 - **MPP channel opens and deposits** are not counted as payments; only the close settles value to
   the merchant.
-- No hosted deployment yet.
 
 ## Example transactions
 
@@ -138,6 +146,16 @@ test.
 
 Testnet is reset periodically, so old testnet hashes may disappear from explorers. The raw
 transactions are kept as fixtures in [backend/tests/fixtures](backend/tests/fixtures).
+
+## Deploying
+
+**Backend** (any Docker host; we use Dokploy): deploy `docker-compose.prod.yml` from the repo. It
+refuses to start without `ADMIN_TOKEN` and `POSTGRES_PASSWORD`; generate both, for example with
+`openssl rand -hex 32`. Put a domain on service `api`, port 8000. No host ports are published.
+
+**Frontend** (Vercel): import the repo with root directory `frontend` and set
+- `API_URL`: the backend's base URL, used server-side by the `/api` proxy
+- `NEXT_PUBLIC_API_URL`: the same URL, used for the API docs link
 
 ## Configuration
 
