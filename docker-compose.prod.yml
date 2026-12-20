@@ -1,0 +1,101 @@
+# Production backend (Dokploy or any Docker host): Postgres, migrations, API and both ingesters.
+# The dashboard is deployed separately (Vercel) and reaches the API through its /api proxy.
+#
+# Required env:  ADMIN_TOKEN, POSTGRES_PASSWORD
+# Optional env:  same as .env.example (RPC URLs, start ledgers, workers, BACKFILL_MAX_PAGES)
+#
+# No host ports are published: put a domain on service `api`, port 8000, in the platform
+# (Dokploy: Domains tab), or add `ports: ["8000:8000"]` on a plain Docker host.
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  environment: &backend-env
+    DATABASE_URL: postgresql+psycopg://tracker:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/tracker
+    ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN}
+    API_CORS_ORIGINS: ${API_CORS_ORIGINS:-*}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: tracker
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracker"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://tracker:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/tracker
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    expose: ["8000"]
+    environment:
+      <<: *backend-env
+      TESTNET_RPC_URL: ${TESTNET_RPC_URL:-https://soroban-testnet.stellar.org}
+      MAINNET_RPC_URL: ${MAINNET_RPC_URL:-https://mainnet.sorobanrpc.com}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 20
+
+  ingest-testnet:
+    <<: *backend
+    command: ["python", "-m", "tracker.ingest"]
+    environment:
+      <<: *backend-env
+      NETWORK: testnet
+      RPC_URL: ${TESTNET_RPC_URL:-https://soroban-testnet.stellar.org}
+      START_LEDGER: ${TESTNET_START_LEDGER:--17280}
+      BACKFILL_WORKERS: ${TESTNET_BACKFILL_WORKERS:-4}
+
+  ingest-mainnet:
+    <<: *backend
+    command: ["python", "-m", "tracker.ingest"]
+    environment:
+      <<: *backend-env
+      NETWORK: mainnet
+      RPC_URL: ${MAINNET_RPC_URL:-https://mainnet.sorobanrpc.com}
+      START_LEDGER: ${MAINNET_START_LEDGER:--720}
+      BACKFILL_WORKERS: ${MAINNET_BACKFILL_WORKERS:-1}
+
+  backfill-mainnet:
+    <<: *backend
+    restart: "no"
+    command: ["python", "-m", "tracker.horizon_backfill", "--network", "mainnet", "--max-pages", "${BACKFILL_MAX_PAGES:-30}"]
+  backfill-testnet:
+    <<: *backend
+    restart: "no"
+    command: ["python", "-m", "tracker.horizon_backfill", "--network", "testnet", "--max-pages", "${BACKFILL_MAX_PAGES:-30}"]
+
+  # One-shot on each deploy: real testnet x402 + MPP payments, indexed immediately.
+  traffic:
+    build: ./traffic
+    restart: "no"
+    environment:
+      TRACKER_API: http://api:8000
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN}
+      TRAFFIC_KEYFILE: /app/keys/testnet.json
+    volumes: [trafficKeys:/app/keys]
+    command: ["--x402", "${TRAFFIC_X402:-3}", "--mpp", "${TRAFFIC_MPP:-2}"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  trafficKeys:

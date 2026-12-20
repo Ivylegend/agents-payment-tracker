@@ -79,6 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
+      - run: ADMIN_TOKEN=x POSTGRES_PASSWORD=y docker compose -f docker-compose.prod.yml config --quiet
       - run: docker compose build
       - name: Start db, migrations, API and dashboard
         run: docker compose up -d --wait api frontend

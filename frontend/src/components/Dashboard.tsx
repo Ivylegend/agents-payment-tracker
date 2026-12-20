@@ -21,6 +21,9 @@ import {
   type Timeseries,
 } from "@/lib/api";
 
+// Public base URL of the API, for the OpenAPI docs link (data itself goes through /api).
+const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
 const LIVE = { refreshInterval: 10_000, keepPreviousData: true } as const;
 
 function useApi<T>(path: string) {
@@ -110,7 +113,7 @@ export default function Dashboard() {
         &ldquo;Unattributed&rdquo; = a sponsored SEP-41 transfer with the x402/MPP shape whose facilitator is not in
         the registry. x402 and MPP charge are not distinguishable on-chain without it. See{" "}
         <Link className="underline hover:text-ink" href="/api/registry?network=testnet">registry</Link> and docs/PAYMENT_FORMAT.md.
-        API docs: <a className="underline hover:text-ink" href="http://localhost:8000/docs">/docs</a>.
+        API docs: <a className="underline hover:text-ink" href={`${PUBLIC_API_URL}/docs`}>/docs</a>.
       </footer>
     </main>
   );
