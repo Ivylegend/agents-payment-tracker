@@ -11,3 +11,5 @@ out/
 *.log
 .DS_Store
 traffic/.keys*.json
+.env.*
+!.env.example
